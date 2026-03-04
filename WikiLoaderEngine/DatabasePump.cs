@@ -164,6 +164,7 @@
             {
                 get { return this.insertable.RemainingRevisionCount; }
             }
+
             public string ObjectState
             {
                 get { return this.insertable.ObjectState; }
@@ -248,7 +249,7 @@
             {
                 if (!reader.Read())
                 {
-                    // wierd there's no record, but our only choice is to start over
+                    // weird there's no record, but our only choice is to start over
                     Console.WriteLine($"No progress found for previous run {previousRunID}");
                     return 0;
                 }
@@ -263,6 +264,17 @@
 
         public void StartRun(string fileName)
         {
+            long fileLength;
+            try
+            {
+                fileLength = new System.IO.FileInfo(fileName).Length;
+            }
+            catch (FileNotFoundException)
+            {
+                string err = $"File {fileName} not found.";
+                throw new LoaderException(err);
+            }
+
             using SqlConnection conn = GetConnection();
 
             using var insertRun = new SqlCommand(
@@ -274,13 +286,13 @@
             insertRun.Parameters.AddWithValue("@ProcID", Environment.ProcessId);
             insertRun.Parameters.AddWithValue("@SourceFileName", fileName);
             insertRun.Parameters.AddWithValue("@SourceFileTimestamp", File.GetLastWriteTimeUtc(fileName));
-            insertRun.Parameters.AddWithValue("@SourceFileSize", new System.IO.FileInfo(fileName).Length);
+            insertRun.Parameters.AddWithValue("@SourceFileSize", fileLength);
             decimal d = (decimal)insertRun.ExecuteScalar();
 
             this.runID = (long)d;
         }
 
-        public void CompleteRun(string strResult)
+        public void CompleteRun(string? result)
         {
             using var conn = GetConnection();
 
@@ -291,13 +303,13 @@
                 "  WHERE RunID = @RunID;", conn);
 
             updateRun.Parameters.AddWithValue("@RunID", this.runID);
-            if (strResult == null)
+            if (result == null)
             {
                 updateRun.Parameters.AddWithValue("@Result", DBNull.Value);
             }
             else
             {
-                string str = strResult[..Math.Min(strResult.Length, 1024)];
+                string str = result[..Math.Min(result.Length, 1024)];
                 updateRun.Parameters.AddWithValue("@Result", str);
             }
 

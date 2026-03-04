@@ -22,6 +22,9 @@ namespace WikiLoader
         // position percentage last time we reported it
         private string? lastPositionPercent = null;
 
+        private int totalRevisionsAdded = 0;
+        private int totalUsersAdded = 0;
+
         internal WikiLoaderProgram()
         {
             this.pump = new DatabasePump();
@@ -71,6 +74,9 @@ namespace WikiLoader
                         $"   {usersAdded} users added, {usersExist} users exist\n" +
                         $"   {timeMilliseconds} milliseconds\n");
                     this.noUpdatePagesCount = 0;
+
+                    this.totalRevisionsAdded += revisionsAdded;
+                    this.totalUsersAdded += usersAdded;
                 }
                 else
                 {
@@ -125,9 +131,9 @@ namespace WikiLoader
         {
             int workerThreads, completionPortThreads;
             ThreadPool.GetMaxThreads(out workerThreads, out completionPortThreads);
-            Console.WriteLine($"Thread pool initially had {workerThreads} worker threads and {completionPortThreads} completion port threads");
+            Console.WriteLine($"Thread pool has {workerThreads} worker threads and {completionPortThreads} completion port threads");
             // ThreadPool.SetMaxThreads(32, 1);
-            Console.WriteLine("No change was made");
+            // Console.WriteLine("No change was made");
             // ThreadPool.GetMaxThreads(out workerThreads, out completionPortThreads);
             // Console.WriteLine($"Thread pool now has {workerThreads} worker threads and {completionPortThreads} completion port threads");
         }
@@ -136,24 +142,29 @@ namespace WikiLoader
         {
             SetupThreadPool();
 
-            string strResult = "Unknown exception!";
+            string result = "Unknown exception!";
             try
             {
                 this.pump.StartRun(fileName);
                 this.Parse(fileName);
                 if (sigintReceived)
-                    strResult = "Canceled";
+                    result = "Canceled";
                 else
-                    strResult = "Success";
+                    result = "Success";
+            }
+            catch (LoaderException x)
+            {
+                 result = x.Message;
             }
             catch (Exception x)
             {
-                strResult = x.Message;
+                result = x.Message;
                 throw;
             }
             finally
             {
-                this.pump.CompleteRun(strResult);
+                Console.WriteLine(result);
+                this.pump.CompleteRun(result);
             }
         }
 
@@ -176,16 +187,27 @@ namespace WikiLoader
             this.pump.WaitForComplete();
 
             // done, spew stats!
-            Console.WriteLine($"{xdp.TotalPages} total pages read, {this.pump.InsertedPages()} inserted");
-            Console.WriteLine($"{xdp.TotalRevisions} total revisions");
-            Console.WriteLine($"{xdp.TotalMinorRevisions} total minor revisions");
-            Console.WriteLine($"{xdp.ContributorCount} distinct contributors");
+            Console.WriteLine();
+            Console.WriteLine("Data read:");
+            Console.WriteLine($"   {xdp.TotalPages} total pages read, {this.pump.InsertedPages()} inserted");
+            Console.WriteLine($"   {xdp.TotalRevisions} total revisions read");
+            Console.WriteLine($"   {xdp.TotalMinorRevisions} total minor revisions read");
+            Console.WriteLine($"   {xdp.ContributorCount} distinct contributors found");
 
-            Console.WriteLine($"Longest comment is {xdp.LargestCommentLength}: {xdp.LargestComment}");
-            Console.WriteLine($"Longest text is {xdp.LargestArticleTextLength}");
+            Console.WriteLine();
+            Console.WriteLine("Data written:");
+            Console.WriteLine($"   {totalRevisionsAdded} total revisions added");
+            Console.WriteLine($"   {totalUsersAdded} total users added");
+
+            Console.WriteLine();
+            Console.WriteLine("Summary stats:");
+            Console.WriteLine($"   Longest comment is {xdp.LargestCommentLength}: {xdp.LargestComment}");
+            Console.WriteLine($"   Longest text is {xdp.LargestArticleTextLength}");
+
 
             foreach (NamespaceInfo ns in xdp.NamespaceMap.Values)
                 Console.WriteLine($"{ns.PageCount},{ns.Name}");
         }
     }
 }
+    
