@@ -138,6 +138,12 @@
                         // don't know that exception yet, just rethrow
                         throw;
                     }
+                    catch (InvalidOperationException ioe)
+                    {
+                        Console.WriteLine($"{ioe.Source}: {ioe.Message}\nTrying again ({retries} retries left)");
+                        Thread.Sleep(2500);
+                        continue;
+                    }
                 }
 
                 connectionTime.Stop();
@@ -458,7 +464,8 @@
         {
             // back pressure
             int pauses = 0;
-            while (Interlocked.Read(ref runningWorkItemCount) >= 24 && (Interlocked.Read(ref queuedWorkItemCount) >= 10000 || Interlocked.Read(ref pendingRevisions) >= 2_000_000))
+            while (Interlocked.Read(ref runningWorkItemCount) > 180 || 
+                (Interlocked.Read(ref runningWorkItemCount) >= 24 && (Interlocked.Read(ref queuedWorkItemCount) >= 10000 || Interlocked.Read(ref pendingRevisions) >= 2_000_000)))
             {
                 // report every 50 pauses == 5 seconds
                 if (pauses++ % 50 == 0)
@@ -508,6 +515,10 @@
                     throw new Exception("Couldn't connect");
                 wii.Insert();
             }
+            catch (Exception ex)
+            {
+                throw;
+            }
             finally
             {
                 // decrement our running count
@@ -542,7 +553,7 @@
             Interlocked.Add(ref this.pendingRevisions, count);
         }
 
-        public void CompleteRevisions(int count)
+        public void CompletePendingRevisions(int count)
         {
             Interlocked.Add(ref this.pendingRevisions, -count);
         }

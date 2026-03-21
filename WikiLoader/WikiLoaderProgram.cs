@@ -115,19 +115,7 @@ namespace WikiLoader
             previousPendingRevisionCount = pendingRevisions;
         }
 
-
-        private static void Main(string[] args)
-        {
-            string fileName = @"v:\wiki\202411\history\uncompressed\enwiki-20241101-stub-meta-history27.xml";
-            // string fileName = @"f:\wiki\20240701\history\unzipped\enwiki-20240701-stub-meta-history27.xml";
-            // string fileName = @"f:\wiki\20240701\current\unzipped\enwiki-20240701-pages-meta-current2.xml-p41243p151573";
-            if (args.Length >= 1)
-                fileName = args[0];
-            WikiLoaderProgram p = new ();
-            p.Run(fileName);
-        }
-
-        internal void SetupThreadPool()
+        internal static void SetupThreadPool()
         {
             int workerThreads, completionPortThreads;
             ThreadPool.GetMaxThreads(out workerThreads, out completionPortThreads);
@@ -137,6 +125,19 @@ namespace WikiLoader
             // ThreadPool.GetMaxThreads(out workerThreads, out completionPortThreads);
             // Console.WriteLine($"Thread pool now has {workerThreads} worker threads and {completionPortThreads} completion port threads");
         }
+
+        private static void Main(string[] args)
+        {
+            // string fileName = @"v:\wiki\202411\history\uncompressed\enwiki-20241101-stub-meta-history27.xml";
+            string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current14.xml-p13159683p14324602";
+            // string fileName = @"f:\wiki\20240701\history\unzipped\enwiki-20240701-stub-meta-history27.xml";
+            // string fileName = @"f:\wiki\20240701\current\unzipped\enwiki-20240701-pages-meta-current2.xml-p41243p151573";
+            if (args.Length >= 1)
+                fileName = args[0];
+            WikiLoaderProgram p = new ();
+            p.Run(fileName);
+        }
+
 
         private void Run(string fileName)
         {

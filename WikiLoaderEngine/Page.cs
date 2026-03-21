@@ -112,9 +112,6 @@
         /// <param name="parserProgress">IXmlDumpParserProgress interface which receives notifications for completed pages.</param>
         public void Insert(DatabasePump pump, SqlConnection conn, IInsertableProgress progress, IXmlDumpParserProgress parserProgress)
         {
-            // tally pending revisions for status
-            progress.AddPendingRevisions(this.revisions.Count);
-
             // first, insert the page record itself
             Stopwatch pageTime = Stopwatch.StartNew();
             state = "inserting page";
@@ -125,6 +122,9 @@
             Stopwatch revisionsReadTime = Stopwatch.StartNew();
             var neededRevisions = this.FindNeededRevisions(pump, progress, conn);
             revisionsReadTime.Stop();
+
+            // tally pending revisions for status
+            progress.AddPendingRevisions(neededRevisions.Count);
 
             // insert users for those revisions
             Stopwatch usersTime = Stopwatch.StartNew();
@@ -143,6 +143,9 @@
             this.BulkInsertRevisionText(pump, conn);
             revisionsTextTime.Stop();
 
+            // with both PageRevision and PageRevisionText done, we can count the work done
+            progress.CompletePendingRevisions(neededRevisions.Count);
+
             Stopwatch progressTime = Stopwatch.StartNew();
             state = "updating progress";
             pump.UpdateRunProgress(conn, this.filePosition, this.pageId);
@@ -152,7 +155,7 @@
 
             parserProgress.CompletedPage(this.pageName, this.usersAdded, this.usersAlready, this.revsAdded, this.revsAlready, totalMilliseconds);
 
-            state = "complete"; 
+            state = "complete";
 
             /*
             Console.WriteLine($"   {this.pageName}: usersTime: {usersTime.ElapsedMilliseconds}, pageTime: {pageTime.ElapsedMilliseconds}, " +
@@ -462,6 +465,15 @@
             }
         }
 
+        /// <summary>
+        /// Checks the database to see which versions of a page exist. Subtracts that list from the list
+        /// that's in the file we're processing, and returns that list -- which indicates the pages that
+        /// should actually be inserted.
+        /// </summary>
+        /// <param name="pump">pump object to work.</param>
+        /// <param name="progress">progress interface.</param>
+        /// <param name="conn">database connection for queries.</param>
+        /// <returns>A SortedList of PageRevision objects, ordered by the PageRevisionID.</returns>
         private SortedList<long, PageRevision> FindNeededRevisions(DatabasePump pump, IInsertableProgress progress, SqlConnection conn)
         {
             long checkActivityID = pump.StartActivity("Check existing PageRevisions", this.namespaceId, this.pageId, this.revisions.Count);
@@ -470,7 +482,8 @@
             // build a hash set of all the known revisions of this page
             Dictionary<long, ExistingPageRevisionInfo> knownRevisions = new ();
 
-            using var cmdSelect = new SqlCommand("select PageRevisionID, TextAvailable FROM PageRevision WHERE PageID = @PageID", conn);
+            //REVIEW: Why does this not use NamespaceID?
+            using var cmdSelect = new SqlCommand("SELECT PageRevisionID, TextAvailable FROM PageRevision WHERE PageID = @PageID", conn);
             cmdSelect.Parameters.AddWithValue("@NamespaceID", this.namespaceId);
             cmdSelect.Parameters.AddWithValue("@PageID", this.pageId);
             cmdSelect.CommandTimeout = 3600;
@@ -490,16 +503,17 @@
 
             SortedList<long, PageRevision> neededRevisions = new ();
 
+            // build a list of revisions we need; no cutoff dates -- it's an exhaustive comparison
+            // but we might get a revision if it doesn't have text and we DO have the text in our input
             foreach ((long revID, var rev) in this.revisions)
             {
-
                 // do we have it? skip it if we don't already have its text and have it here
                 if (knownRevisions.TryGetValue(revID, out ExistingPageRevisionInfo? revInfo))
                 {
                     // skip, unless new input has text and we don't already have it
                     if (!(!revInfo.TextAvailable && rev.TextAvailable))
                     {
-                        progress.CompleteRevisions(1);
+                        // progress.CompletePendingRevisions(1);
                         this.revsAlready += 1;
                         continue;
                     }
@@ -552,12 +566,13 @@
                     sbc.WriteToServer(prdr);
                     Trace.Assert(conn.State == ConnectionState.Open);
 
-                    progress.CompleteRevisions(neededRevisions.Count);
                     this.revsAdded += neededRevisions.Count;
                 }
             }
             catch (Exception ex)
             {
+                //NOTE: This can be called with a PK violation when text is found in a file, but the PageRevision already exists
+                // (that is, PageRevision exists, but PageRevisionText does not)
                 if (bulkActivityID != -1)
                 {
                     pump.CompleteActivity(bulkActivityID, null, ex.Message);
@@ -653,7 +668,7 @@
                         this.revsAdded = tableMerge.ExecuteNonQuery();
                         this.revsAlready = prdr.Count - this.revsAdded;
                         mergeException = null;
-                        progress.CompleteRevisions(prdr.Count);
+                        progress.CompletePendingRevisions(prdr.Count);
                         break;
                     }
                     catch (SqlException sex)

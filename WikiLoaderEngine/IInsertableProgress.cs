@@ -4,7 +4,7 @@
     {
         void AddPendingRevisions(int count);
 
-        void CompleteRevisions(int count);
+        void CompletePendingRevisions(int count);
 
         void InsertedPages(int count);
 

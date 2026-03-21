@@ -24,10 +24,13 @@
         {
             this.namespaceID = namespaceID;
             this.pageID = pageID;
+            this.revisions.AddRange(pages);
+            /*
             foreach (PageRevision pr in pages)
             {
                 this.revisions.Add(pr);
             }
+            */
 
             this.AddColumn("NamespaceID");
             this.AddColumn("PageID");
@@ -44,6 +47,9 @@
             this.AddColumn("IPAddress");
         }
 
+        /// <summary>
+        /// Number of revisions carried by this DataRader.
+        /// </summary>
         public int Count
         {
             get { return this.revisions.Count; }
