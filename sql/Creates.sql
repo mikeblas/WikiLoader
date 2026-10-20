@@ -28,7 +28,7 @@ GO
 CREATE UNIQUE INDEX Namespace_AK ON [Namespace] (NamespaceName);
 
 
--- a page is a particualr topic in a namespace. It has an ID ane a name,
+-- a page is a particular topic in a namespace. It has an ID and a name,
 -- and it might have a redirect. Note that names are case-sensitive.
 CREATE TABLE [dbo].[Page](
 	[NamespaceID] [int] NOT NULL,
@@ -59,10 +59,10 @@ CREATE INDEX Page_Space_Title ON [Page] (NamespaceID, PageName) ON [PRIMARY];
 -- and made available at a certain time. Users can anonymously edit, in which case
 -- the IP address of the editor is recorded and ContributorID is NULL.
 --
--- An edit can be "minor" or not, an artibrary flag set by the contributor at the
+-- An edit can be "minor" or not, an arbitrary flag set by the contributor at the
 -- time their edits are saved.
 --
--- A particular revision might be permanently deleted (for copyvio or harrasment,
+-- A particular revision might be permanently deleted (for copyvio or harassment,
 -- for example) and might not have visible text. Users might be flagged as deleted
 -- here, too.
 CREATE TABLE [PageRevision]
@@ -128,6 +128,14 @@ REFERENCES [dbo].[PageRevision] ([PageRevisionID])
 ON UPDATE CASCADE
 ON DELETE CASCADE
 GO
+
+-- persisted computed column for the article length
+ALTER TABLE PageRevisionText ADD ComputedArticleTextLen AS LEN(ArticleText) PERSISTED;
+
+-- indexes that help with article length searches
+CREATE INDEX PageRevisionText_AKLEN ON PageRevisionText(NamespaceID, PageID, ComputedArticleTextLen);
+CREATE INDEX PageRevisionText_AK2LEN ON PageRevisionText(NamespaceID, ComputedArticleTextLen) INCLUDE (PageID, PageRevisionID);
+
 
 
 -- A Run is an instance of any read-write application using this database. An entry in
@@ -203,3 +211,20 @@ REFERENCES [dbo].[Namespace] ([NamespaceID])
 ON UPDATE CASCADE
 ON DELETE CASCADE
 GO
+
+
+
+-- Used by tests in the WikiASTParser project
+
+CREATE TABLE ParserTestingResults
+(
+	NamespaceID INT,
+	PageID BIGINT,
+	PageRevisionID BIGINT,
+	TestResult INT NOT NULL,
+	LastTestWhen DATETIME,
+	CONSTRAINT ParserTesting_PK 
+		PRIMARY KEY CLUSTERED (NamespaceID, PageID, PageRevisionID)
+);
+
+
