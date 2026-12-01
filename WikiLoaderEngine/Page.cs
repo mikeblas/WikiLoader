@@ -742,7 +742,9 @@
             long activityID = pump.StartActivity("Insert Page", this.namespaceId, this.pageId, 1);
             state = "reading pages";
 
-            using var cmdSelect = new SqlCommand("SELECT PageID, NamespaceID FROM [Page] WHERE PageID = @PageID", conn);
+            // what page exists?
+            //REVIEW: why does this SELECT not use the namespaceID read from XML?
+            using var cmdSelect = new SqlCommand("SELECT PageID, NamespaceID, PageName FROM [Page] WHERE PageID = @PageID", conn);
             cmdSelect.Parameters.AddWithValue("@PageID", this.pageId);
 
             bool found = false;
@@ -762,6 +764,13 @@
                     {
                         if (this.redirectTitle == null)
                             updateNeeded = true;
+                    }
+
+                    // is the page name different? If so, update it.
+                    // This can happen when a page is renamed, but the PageID remains the same.
+                    if (this.pageName != (string)reader["PageName"])
+                    {
+                        updateNeeded = true;
                     }
                 }
             }
@@ -806,10 +815,11 @@
                 else if (updateNeeded)
                 {
                     // it's there, but not current. Do an update
-                    using var updateCmd = new SqlCommand("UPDATE [Page] SET RedirectTitle = @RedirectTitle WHERE PageID = @PageID AND NamespaceID = @NamespaceID;", conn);
+                    using var updateCmd = new SqlCommand("UPDATE [Page] SET RedirectTitle = @RedirectTitle, PageName = @PageName WHERE PageID = @PageID AND NamespaceID = @NamespaceID;", conn);
                     updateCmd.Parameters.AddWithValue("@NamespaceID", this.namespaceId);
                     updateCmd.Parameters.AddWithValue("@PageID", this.pageId);
                     updateCmd.Parameters.AddWithValue("@RedirectTitle", this.redirectTitle ?? (object)DBNull.Value);
+                    updateCmd.Parameters.AddWithValue("@PageName", this.pageName);
 
                     updateCmd.ExecuteNonQuery();
                     exResult = null;
