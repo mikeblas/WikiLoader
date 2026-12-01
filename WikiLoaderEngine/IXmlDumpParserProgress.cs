@@ -19,7 +19,7 @@
         /// <param name="revisionsAdded">Number of revisions added for this page.</param>
         /// <param name="revisionsExist">Number of revisions that already existed for this page.</param>
         /// <param name="timeMilliseconds">Time to process in milliseconds.</param>
-        public void CompletedPage(string pageName, int usersAdded, int usersExist, int revisionsAdded, int revisionsExist, long timeMilliseconds);
+        public void CompletedPage(string pageName, int usersAdded, int usersExist, int revisionsAdded, int revisionsExist, int textAdded, long timeMilliseconds);
 
         /// <summary>
         /// Called when back-pressure prevents something from being enqueued.

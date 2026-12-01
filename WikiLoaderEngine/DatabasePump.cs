@@ -208,6 +208,35 @@
             return sql;
         }
 
+        /// <summary>
+        /// Return true if we've loaded this file successfully before.
+        /// </summary>
+        /// <param name="filename">file name (full path, quite primitive check).</param>
+        /// <returns>true if previously loaded successfully, false if not.</returns>
+        public static bool PreviouslyLoaded(string filename)
+        {
+            using var conn = GetConnection();
+
+            using var selectRun = new SqlCommand(
+                "  SELECT RunID, EndTime " +
+                "    FROM [Run] " +
+                "   WHERE SourceFileName = @SourceFileName " +
+                "     AND Result = 'Success' " +
+                "ORDER BY StartTime DESC", conn);
+
+            selectRun.Parameters.AddWithValue("@SourceFileName", filename);
+
+            using var reader = selectRun.ExecuteReader();
+            while (reader.Read())
+            {
+                // it's there, successfully
+                return true;
+            }
+
+            // no record, so never did this file before.
+            return false;
+        }
+
         public long DetermineSkipPosition(string filename)
         {
             using var conn = GetConnection();
@@ -267,6 +296,7 @@
                 return position;
             }
         }
+
 
         public void StartRun(string fileName)
         {

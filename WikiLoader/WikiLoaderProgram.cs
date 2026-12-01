@@ -23,6 +23,7 @@ namespace WikiLoader
         private string? lastPositionPercent = null;
 
         private int totalRevisionsAdded = 0;
+        private int totalTextAdded = 0;
         private int totalUsersAdded = 0;
 
         internal WikiLoaderProgram()
@@ -60,10 +61,12 @@ namespace WikiLoader
             }
         }
 
-        public void CompletedPage(string pageName, int usersAdded, int usersExist, int revisionsAdded, int revisionsExist, long timeMilliseconds)
+        public void CompletedPage(string pageName, int usersAdded, int usersExist, int revisionsAdded, int revisionsExist, int textAdded, long timeMilliseconds)
         {
             lock (this)
             {
+                totalTextAdded += textAdded;
+
                 if (revisionsAdded != 0 || usersAdded != 0)
                 {
                     if (this.noUpdatePagesCount > 0)
@@ -132,10 +135,47 @@ namespace WikiLoader
             string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current14.xml-p13159683p14324602";
             // string fileName = @"f:\wiki\20240701\history\unzipped\enwiki-20240701-stub-meta-history27.xml";
             // string fileName = @"f:\wiki\20240701\current\unzipped\enwiki-20240701-pages-meta-current2.xml-p41243p151573";
-            if (args.Length >= 1)
-                fileName = args[0];
-            WikiLoaderProgram p = new ();
-            p.Run(fileName);
+
+
+            bool checkFilesMode = false;
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i].StartsWith("--"))
+                {
+                    checkFilesMode = true;
+                }
+                else
+                {
+                    fileName = args[i];
+                }
+            }
+
+
+            if (checkFilesMode)
+            {
+                CheckFiles(fileName);
+            }
+            else
+            {
+                WikiLoaderProgram p = new();
+                p.Run(fileName);
+            }
+        }
+
+
+        static void CheckFiles(string fileName)
+        {
+
+            Console.WriteLine("Check files mode!");
+            Console.WriteLine(fileName);
+
+            var files = Directory.EnumerateFiles(fileName, "*.*", SearchOption.TopDirectoryOnly);
+            foreach (string currentFile in files)
+            {
+                if (!DatabasePump.PreviouslyLoaded(currentFile))
+                    Console.WriteLine($"   {currentFile}: {Path.GetFileName(currentFile)}");
+            }
         }
 
 
@@ -199,6 +239,7 @@ namespace WikiLoader
             Console.WriteLine("Data written:");
             Console.WriteLine($"   {totalRevisionsAdded} total revisions added");
             Console.WriteLine($"   {totalUsersAdded} total users added");
+            Console.WriteLine($"   {totalTextAdded} total text added");
 
             Console.WriteLine();
             Console.WriteLine("Summary stats:");
@@ -211,4 +252,3 @@ namespace WikiLoader
         }
     }
 }
-    

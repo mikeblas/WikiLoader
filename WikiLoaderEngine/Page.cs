@@ -42,6 +42,7 @@
         private int usersAlready = 0;
         private int revsAdded = 0;
         private int revsAlready = 0;
+        private int pageTextAdded = 0;
 
         private string state = "idle";
 
@@ -153,7 +154,7 @@
 
             long totalMilliseconds = usersTime.ElapsedMilliseconds + pageTime.ElapsedMilliseconds + revisionsReadTime.ElapsedMilliseconds + revisionsTime.ElapsedMilliseconds + revisionsTextTime.ElapsedMilliseconds + progressTime.ElapsedMilliseconds;
 
-            parserProgress.CompletedPage(this.pageName, this.usersAdded, this.usersAlready, this.revsAdded, this.revsAlready, totalMilliseconds);
+            parserProgress.CompletedPage(this.pageName, this.usersAdded, this.usersAlready, this.revsAdded, this.revsAlready, this.pageTextAdded, totalMilliseconds);
 
             state = "complete";
 
@@ -398,6 +399,8 @@
                             "WHEN NOT MATCHED THEN " +
                             "INSERT (NamespaceID, PageID, PageRevisionID, ArticleText) VALUES (SRC.NamespaceID, SRC.PageID, SRC.PageRevisionID, SRC.ArticleText);", conn);
                         int inserted = tableMerge.ExecuteNonQuery();
+
+                        this.pageTextAdded += inserted;
 
                         // now update TextAvailable
                         using var availableUpdate = new SqlCommand(
