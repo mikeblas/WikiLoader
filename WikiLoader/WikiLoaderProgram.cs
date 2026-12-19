@@ -132,10 +132,14 @@ namespace WikiLoader
         private static void Main(string[] args)
         {
             // string fileName = @"v:\wiki\202411\history\uncompressed\enwiki-20241101-stub-meta-history27.xml";
-            string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current14.xml-p13159683p14324602";
+            // string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current14.xml-p13159683p14324602";
             // string fileName = @"f:\wiki\20240701\history\unzipped\enwiki-20240701-stub-meta-history27.xml";
             // string fileName = @"f:\wiki\20240701\current\unzipped\enwiki-20240701-pages-meta-current2.xml-p41243p151573";
 
+
+            // string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current1.xml-p1p41242";
+            // string fileName = @"\\cedar\g$\wiki\20261001\pages\unpacked\enwiki-20261001-pages-meta-current1.xml-p1p41242";
+            string fileName = @"\\cedar\g$\wiki\20261201\pages\unpacked\enwiki-2026-12-01-p10p1102213.xml";
 
             bool checkFilesMode = false;
 
@@ -213,7 +217,13 @@ namespace WikiLoader
         {
             FileStream s = File.OpenRead(fileName);
 
-            long skipPosition = pump.DetermineSkipPosition(fileName);
+            long skipPosition = 0;
+
+            Console.WriteLine("WARNING! Not checking previous runs, not skipping!");
+            if (false)
+            {
+                skipPosition = pump.DetermineSkipPosition(fileName);
+            }
 
             XmlDumpParser xdp = new (s, this.pump, skipPosition, this);
 

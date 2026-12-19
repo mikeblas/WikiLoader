@@ -322,7 +322,7 @@ namespace WikiLoaderEngine
                     {
                         this.contributorUserName = null;
                         // String str = reader.GetAttribute("deleted");
-                        // Console.WriteLine($"Empty element! RevisionID = {revisionId}, Attribute = {str}");
+                        // Console.WriteLine($"Empty element! RevisionID = {pageRevisionId}, Attribute = {str}");
                     }
 
                     break;
@@ -365,7 +365,7 @@ namespace WikiLoaderEngine
                     }
                     else
                     {
-                        // Console.WriteLine($"Deleted comment! RevisionID = {revisionId}");
+                        // Console.WriteLine($"Deleted comment! RevisionID = {pageRevisionId}");
                         comment.Current = null;
                     }
 
@@ -381,7 +381,7 @@ namespace WikiLoaderEngine
                     if (this.pageName == null)
                         throw new InvalidOperationException("Expected valid page name when processing revision");
 
-                    // Console.WriteLine(" {0}: {1}, {2}, {3}", pageName, revisionId, timestamp, articleText.Length );
+                    // Console.WriteLine(" {0}: {1}, {2}, {3}", pageName, pageRevisionId, timestamp, articleText.Length );
                     // Console.WriteLine(" {0}: ", contributorUserName, comment);
                     this.revisionCount += 1;
 
@@ -410,8 +410,8 @@ namespace WikiLoaderEngine
                         if (this.contributorUserName != null)
                             contributor = new User(this.contributorId, this.contributorUserName);
                     }
-
-                    var rev = new PageRevision(this.parentRevisionId, this.revisionId, this.timestamp, contributor, this.comment.Current, this.articleText.Current, this.sawMinor);
+                    
+                    var rev = new PageRevision(this.parentRevisionId, this.namespaceId,this.revisionId, this.timestamp, contributor, this.comment.Current, this.articleText.Current, this.sawMinor);
                     if (this.pageMap.ContainsKey(this.pageName))
                     {
                         this.pageMap[this.pageName].AddRevision(rev);

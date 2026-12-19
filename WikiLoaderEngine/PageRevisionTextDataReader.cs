@@ -15,6 +15,7 @@
 
         private readonly int namespaceID;
         private readonly long pageID;
+        private readonly long runID;
 
         /// <summary>
         /// revision ID that we are currently reading.
@@ -27,11 +28,13 @@
         /// </summary>
         /// <param name="namespaceID">integer with the namespaceID of this page.</param>
         /// <param name="pageID">integer representing the pageID for this page.</param>
+        /// <param name="runID">integer representing the runID for this page.</param>
         /// <param name="pages">Collection of PageRevision objects to insert. Only those with a non-null Text property will be inserted.</param>
-        public PageRevisionTextDataReader(int namespaceID, long pageID, IEnumerable<PageRevision> pages)
+        public PageRevisionTextDataReader(int namespaceID, long pageID, long runID, IEnumerable<PageRevision> pages)
         {
             this.namespaceID = namespaceID;
             this.pageID = pageID;
+            this.runID = runID;
             foreach (PageRevision pr in pages)
             {
                 // only consider pages that have text
@@ -187,11 +190,15 @@
         long IDataRecord.GetInt64(int i)
         {
             if (i == 2)
-                return revisions[currentRevision].RevisionId;
+                return revisions[currentRevision].PageRevisionId;
             if (i == 1)
                 return pageID;
             if (i == 0)
                 return namespaceID;
+            if (i == 4)
+                return runID;
+
+            // i == 3 is the text, which is a string; not handled here
             throw new NotImplementedException();
         }
 
@@ -207,7 +214,7 @@
                 "NamespaceID" => 0,
                 "PageID" => 1,
                 "PageRevisionID" => 2,
-                "ArticleText" => 3,
+                "RunID" => 4,
                 _ => throw new NotImplementedException(),
             };
         }
@@ -236,7 +243,7 @@
             }
 
             if (i == 2)
-                return revisions[currentRevision].RevisionId;
+                return revisions[currentRevision].PageRevisionId;
             if (i == 1)
                 return pageID;
             if (i == 0)

@@ -1,25 +1,26 @@
-﻿namespace WikiLoaderEngine
-{
-    using System;
-    using System.Collections.Concurrent;
-    using System.Collections.Generic;
-    using System.Data;
-    using System.Data.SqlClient;
-    using System.Data.SqlTypes;
-    using System.Diagnostics;
-    using System.IO;
-    using System.Threading;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Data;
+using System.Data.SqlTypes;
 
+using Microsoft.Data.SqlClient;
+
+namespace WikiLoaderEngine
+{
     /// <summary>
+    /// <para>
     /// The DatabasePump takes work items that implement the Insertable interface.
     /// As threads are available, it calls Insertable's methods to manage the items
     /// and have them insert themselves into the database.
-    ///
+    /// </para>
+    /// <para>
     /// Kind of coarse right now; it just uses the ThreadPool, which leaves no
     /// back pressure, so we implement our own.
-    ///
+    /// </para>
+    /// <para>
     /// Only one instance can exist because of some shared state in static members.
     /// Need to add some singleton pattern implementation so that it is protected.
+    /// </para>
     /// </summary>
     public class DatabasePump : IInsertableProgress
     {
@@ -188,8 +189,7 @@
             // another issue that might be better if we actually do some
             // connection pooling and/or use discrete threads instead of
             // the ThreadPool
-            get { return "Integrated Security=SSPI;Persist Security Info=False;Initial Catalog=Wikipedia;Data Source=circle;"; }
-            // get { return "Integrated Security=SSPI;Persist Security Info=False;Initial Catalog=Wikipedia;Data Source=slide;Pooling=false;"; }
+            get { return "Integrated Security=SSPI;Persist Security Info=False;Initial Catalog=Wikipedia;Data Source=circle;TrustServerCertificate=True;"; }
         }
 
         /// <summary>
@@ -267,7 +267,7 @@
                 if (result != null && result.StartsWith("Success"))
                 {
                     // it's there, but it ended
-                    throw new InvalidExpressionException($"Already ran file {filename} to completion at {reader["EndTime"]}");
+                    throw new InvalidOperationException($"Already ran file {filename} to completion at {reader["EndTime"]}");
                 }
 
                 // it didn't finish; get the RunID

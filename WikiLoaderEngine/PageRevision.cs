@@ -3,15 +3,15 @@
     using System;
 
     /// <summary>
-    /// Represents a revision to a Page.
-    ///
-    /// https://www.mediawiki.org/wiki/Manual:Revision_table
+    /// <para>Represents a revision to a Page.</para>
+    /// <para>https://www.mediawiki.org/wiki/Manual:Revision_table</para>
     ///
     /// </summary>
     internal class PageRevision
     {
         private readonly long parentRevisionId = 0;
-        private readonly long revisionId = 0;
+        private readonly int namespaceId = 0;
+        private readonly long pageRevisionId = 0;
         private readonly DateTime timestamp = DateTime.MinValue;
         private readonly User? contributor = null;
         private readonly string? comment = null;
@@ -22,10 +22,11 @@
         private int textLength = 0;
         private string? text = null;
 
-        public PageRevision(long parentRevisionId, long revisionId, DateTime timestamp, User? contributor, string? comment, string? text, bool minor)
+        public PageRevision(long parentRevisionId, int namespaceId, long revisionId, DateTime timestamp, User? contributor, string? comment, string? text, bool minor)
         {
             this.parentRevisionId = parentRevisionId;
-            this.revisionId = revisionId;
+            this.namespaceId = namespaceId;
+            this.pageRevisionId = revisionId;
             this.timestamp = timestamp;
             this.contributor = contributor;
             this.comment = comment;
@@ -44,9 +45,14 @@
             this.minor = minor;
         }
 
-        public long RevisionId
+        public int NamespaceId
         {
-            get { return this.revisionId; }
+            get { return this.namespaceId; }
+        }
+
+        public long PageRevisionId
+        {
+            get { return this.pageRevisionId; }
         }
 
         public long ParentRevisionId

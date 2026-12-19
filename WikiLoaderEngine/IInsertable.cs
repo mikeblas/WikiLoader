@@ -1,6 +1,6 @@
 ﻿namespace WikiLoaderEngine
 {
-    using System.Data.SqlClient;
+    using Microsoft.Data.SqlClient;
 
     public interface IInsertable
     {

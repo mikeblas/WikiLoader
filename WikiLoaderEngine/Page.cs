@@ -1,12 +1,23 @@
 ﻿namespace WikiLoaderEngine
 {
+    using Microsoft.Data.SqlClient;
     using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.Data;
-    using System.Data.SqlClient;
     using System.Diagnostics;
+    using System.Security.Cryptography;
+    using System.Text;
     using System.Threading;
+    using VCDiff.Decoders;
+    // Install-package VCDiff
+    // see https://www.nuget.org/packages/VCDiff/ for docs on VCDiff , which is a C# implementation of the VCDIFF algorithm for delta encoding and decoding.
+    using VCDiff.Encoders;
+    using VCDiff.Includes;
+    using VCDiff.Shared;
+    using static System.Net.Mime.MediaTypeNames;
+
+
 
     /// <summary>
     /// Class that represents a single page. It directly holds the page name, the page's namespaceID,
@@ -85,14 +96,14 @@
         /// <param name="pr">PageRevision to be added.</param>
         public void AddRevision(PageRevision pr)
         {
-            if (this.revisions.ContainsKey(pr.RevisionId))
+            if (this.revisions.ContainsKey(pr.PageRevisionId))
             {
-                Console.WriteLine($"Page [[{this.pageName}]] already has revision {pr.RevisionId}");
-                Console.WriteLine($"current: {this.revisions[pr.RevisionId].TimeStamp} with id {this.revisions[pr.RevisionId].RevisionId}, parent id {this.revisions[pr.RevisionId].ParentRevisionId}");
-                Console.WriteLine($"    new: {pr.TimeStamp} with id {pr.RevisionId}, parent id {pr.ParentRevisionId}");
+                Console.WriteLine($"Page [[{this.pageName}]] already has revision {pr.PageRevisionId}");
+                Console.WriteLine($"current: {this.revisions[pr.PageRevisionId].TimeStamp} with id {this.revisions[pr.PageRevisionId].PageRevisionId}, parent id {this.revisions[pr.PageRevisionId].ParentRevisionId}");
+                Console.WriteLine($"    new: {pr.TimeStamp} with id {pr.PageRevisionId}, parent id {pr.ParentRevisionId}");
             }
 
-            this.revisions.Add(pr.RevisionId, pr);
+            this.revisions.Add(pr.PageRevisionId, pr);
 
             // always keep first and last revisions
             // keep every 100th revision
@@ -141,7 +152,9 @@
             // insert the text that we have
             Stopwatch revisionsTextTime = Stopwatch.StartNew();
             state = "inserting text";
-            this.BulkInsertRevisionText(pump, conn);
+            // this.BulkInsertRevisionText(pump, conn);
+            // this.BulkInsertRevisionTextWithDiffs(pump, conn);
+            this.BulkInsertRevisionTextWithDiffs2(pump, conn);
             revisionsTextTime.Stop();
 
             // with both PageRevision and PageRevisionText done, we can count the work done
@@ -193,7 +206,7 @@
             else if (neededUsers.Count != 0)
             {
                 // do it directly one by each
-                SqlCommand cmd = new ("INSERT INTO [User] (UserID, UserName) VALUES (@UserID, @UserName)", conn);
+                SqlCommand cmd = new ("INSERT INTO [User] (UserID, UserName, RunID) VALUES (@UserID, @UserName, @RunID)", conn);
 
                 foreach (User u in neededUsers)
                 {
@@ -201,6 +214,7 @@
 
                     cmd.Parameters.AddWithValue("@UserID", u.ID);
                     cmd.Parameters.AddWithValue("@UserName", u.Name);
+                    cmd.Parameters.AddWithValue("@RunID", this.runId);
 
                     try
                     {
@@ -239,6 +253,7 @@
             using var tableCreate = new SqlCommand(
                 $"CREATE TABLE [{tempTableName}] (" +
                 "	UserID BIGINT NOT NULL," +
+                "	RunID BIGINT NOT NULL," +
                 "	UserName NVARCHAR(128) COLLATE SQL_Latin1_General_CP1_CS_AS NOT NULL);", conn);
             tableCreate.ExecuteNonQuery();
 
@@ -273,7 +288,7 @@
                             "MERGE INTO [User] WITH (HOLDLOCK) " +
                             $"USING [{tempTableName}] AS SRC ON [User].UserID = SRC.UserID " +
                             "WHEN NOT MATCHED THEN " +
-                            " INSERT (UserID, UserName) VALUES (SRC.UserID, SRC.UserName);", conn);
+                            " INSERT (UserID, UserName, RunID) VALUES (SRC.UserID, SRC.UserName, SRC.RunID);", conn);
                         tableMerge.CommandTimeout = 300;
                         this.usersAdded = tableMerge.ExecuteNonQuery();
                         this.usersAlready = udr.Count - this.usersAdded;
@@ -336,6 +351,441 @@
             }
         }
 
+        private PageRevisionText InsertRevisionTextKey(DatabasePump pump, SqlConnection conn, PageRevision pr)
+        {
+            if (pr.Text == null)
+                throw new InvalidOperationException("Attempt to insert a PageRevision with no text");
+
+            // make the text we've got into Encoding.Unicode, and then hash those bytes with SHA1
+            byte[] inputBytes = Encoding.Unicode.GetBytes(pr.Text);
+            byte[] hashBytes = SHA1.HashData(inputBytes);
+
+            PageRevisionText prt = new()
+            {
+                NamespaceID = this.namespaceId,
+                PageID = this.pageId,
+                PageRevisionID = pr.PageRevisionId,
+                //TODO: enum for compression type, and use that here instead of 0
+                CompressionTypeID = 0,
+                BasePageRevisionID = null,
+                ContentHash = hashBytes,
+                Payload = inputBytes,
+                RunID = pump.RunID,
+                UncompressedSizeChars = pr.Text.Length,
+            };
+
+            prt.Insert(conn);
+
+            /*
+            using SqlCommand insertStatement = new (
+                """
+                INSERT INTO [PageRevisionText] (NamespaceID, PageID, PageRevisionID, Payload, CompressionTypeID, UncompressedSizeChars, BasePageRevisionID, ContentHash, RunID)
+                     VALUES (@NamespaceID, @PageID, @PageRevisionID, @Payload, @CompressionTypeID, @UncompressedSizeChars, @BasePageRevisionID, @ContentHash, @RunID)
+                """, conn);
+
+            insertStatement.Parameters.AddWithValue("@RunID", pump.RunID);
+            insertStatement.Parameters.AddWithValue("@NamespaceID", prt.NamespaceID);
+            insertStatement.Parameters.AddWithValue("@PageID", prt.PageID);
+            insertStatement.Parameters.AddWithValue("@PageRevisionID", prt.PageRevisionID);
+            insertStatement.Parameters.AddWithValue("@CompressionTypeID", prt.CompressionTypeID);
+            insertStatement.Parameters.AddWithValue("@UncompressedSizeChars", pr.Text.Length);
+            insertStatement.Parameters.AddWithValue("@BasePageRevisionID", prt.BasePageRevisionID.HasValue ? prt.BasePageRevisionID.Value : DBNull.Value);
+            insertStatement.Parameters.AddWithValue("@ContentHash", prt.ContentHash);
+            insertStatement.Parameters.AddWithValue("@Payload", prt.Payload);
+
+            insertStatement.ExecuteNonQuery();
+            */
+
+            UpdateTextAvailable(conn, true, prt.NamespaceID, prt.PageID, prt.PageRevisionID);
+
+            return prt;
+        }
+
+
+        private PageRevisionText CreateDiffAndInsert(DatabasePump pump, SqlConnection conn, string previousText, long previousPageRevisionId, PageRevision next)
+        {
+            if (next.Text == null)
+                throw new InvalidOperationException("Attempt to diff to a PageRevision with no text");
+
+            using var dictionary = new MemoryStream(Encoding.Unicode.GetBytes(previousText));
+
+            // hash the original text with SHA1 to get the content hash for the diff
+            byte[] textBytes = Encoding.Unicode.GetBytes(next.Text);
+            byte[] hashBytes = SHA1.HashData(textBytes);
+
+            using var target = new MemoryStream(textBytes);
+            using var output = new MemoryStream();
+
+            // create the encoder with the dictionary, target, and output streams
+            using var encoder = new VcEncoder(dictionary, target, output);
+
+            VCDiffResult result = encoder.Encode();
+            if (result != VCDiffResult.SUCCESS)
+            {
+                throw new InvalidOperationException($"VCDiff encoding failed: {result}");
+            }
+
+            var diffBytes = output.ToArray();
+
+            PageRevisionText prt = new()
+            {
+                NamespaceID = next.NamespaceId,
+                PageID = this.pageId,
+                PageRevisionID = next.PageRevisionId,
+                CompressionTypeID = 1, // 1 for diff
+                BasePageRevisionID = previousPageRevisionId,
+                ContentHash = hashBytes,
+                Payload = diffBytes,
+            };
+            /*
+            using SqlCommand insertStatement = new(
+                """
+                INSERT INTO [PageRevisionText] (NamespaceID, PageID, PageRevisionID, Payload, CompressionTypeID, UncompressedSizeChars, BasePageRevisionID, ContentHash, RunID)
+                     VALUES (@NamespaceID, @PageID, @PageRevisionID, @Payload, @CompressionTypeID, @UncompressedSizeChars, @BasePageRevisionID, @ContentHash, @RunID)
+                """, conn);
+
+            insertStatement.Parameters.AddWithValue("@RunID", pump.RunID);
+            insertStatement.Parameters.AddWithValue("@NamespaceID", prt.NamespaceID);
+            insertStatement.Parameters.AddWithValue("@PageID", prt.PageID);
+            insertStatement.Parameters.AddWithValue("@PageRevisionID", prt.PageRevisionID);
+
+            //TODO: enum for compression type, and use that here instead of 1
+            insertStatement.Parameters.AddWithValue("@CompressionTypeID", prt.CompressionTypeID);
+            insertStatement.Parameters.AddWithValue("@UncompressedSizeChars", next.Text.Length);
+            insertStatement.Parameters.AddWithValue("@BasePageRevisionID", prt.BasePageRevisionID.HasValue ? prt.BasePageRevisionID.Value : DBNull.Value);
+            insertStatement.Parameters.AddWithValue("@ContentHash", prt.ContentHash);
+            insertStatement.Parameters.AddWithValue("@Payload", prt.Payload);
+
+            insertStatement.ExecuteNonQuery();
+            */
+            prt.Insert(conn);
+
+            return prt;
+        }
+
+
+
+        private PageRevisionText FindNewestPageRevisionText(SqlConnection conn)
+        {
+
+            using SqlCommand findNewest = new(
+                """
+                SELECT TOP 1 NamespaceID, PageID, PageRevisionID, ContentHash, CompressionTypeID, BasePageRevisionID, Payload, RunID, UncompressedSizeChars
+                  FROM PageRevisionText
+                 WHERE NamespaceID = @NamespaceID AND PageID = @PageID
+                ORDER BY PageRevisionID DESC
+                """, conn);
+
+            findNewest.Parameters.AddWithValue("@NamespaceID", this.namespaceId);
+            findNewest.Parameters.AddWithValue("@PageID", this.pageId);
+
+            using SqlDataReader reader = findNewest.ExecuteReader();
+
+            if (reader.Read())
+            {
+                PageRevisionText prt = PageRevisionText.FromReader(reader);
+                return prt;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        private void UpdateTextAvailable(SqlConnection conn, bool available, int namespaceID, long pageID, long pageRevisionID)
+        {
+            using SqlCommand update = new(
+                "UPDATE PageRevision SET TextAvailable = @Available WHERE NamespaceID = @NamespaceID AND PageID = @PageID AND PageRevisionID = @PageRevisionID", conn);
+            update.Parameters.AddWithValue("@Available", available);
+            update.Parameters.AddWithValue("@NamespaceID", namespaceID);
+            update.Parameters.AddWithValue("@PageID", pageID);
+            update.Parameters.AddWithValue("@PageRevisionID", pageRevisionID);
+            update.ExecuteNonQuery();
+        }
+
+        private PageRevisionText? AddToDiffChain(DatabasePump pump, SqlConnection conn, PageRevision pr)
+        {
+            if (pr.Text == null)
+                throw new InvalidOperationException("PageRevision text cannot be null");
+
+            List<PageRevisionText> chain = [];
+
+            SqlCommand selectChain = new(
+                """
+                WITH RevisionChain AS
+                (
+                    -- Anchor: starting revision
+                    SELECT TOP 1
+                        RunID,
+                        NamespaceID,
+                        PageID,
+                        PageRevisionID,
+                        ContentHash,
+                        CompressionTypeID,
+                        BasePageRevisionID,
+                        Payload,
+                        UncompressedSizeChars,
+                        0 AS Depth
+                    FROM PageRevisionText
+                    WHERE PageRevisionID <= @PageRevisionID
+                        AND NamespaceID = @NamespaceID AND PageID = @PageID
+                    ORDER BY PageRevisionID DESC
+
+                    UNION ALL
+
+                    -- Recursive member: follow the base revision
+                    SELECT
+                        p.RunID,
+                        p.NamespaceID,
+                        p.PageID,
+                        p.PageRevisionID,
+                        p.ContentHash,
+                        p.CompressionTypeID,
+                        p.BasePageRevisionID,
+                        p.Payload,
+                        p.UncompressedSizeChars,
+                        r.Depth + 1
+                    FROM RevisionChain AS r
+                    INNER JOIN PageRevisionText AS p
+                        ON p.PageRevisionID = r.BasePageRevisionID
+                        AND p.PageID = r.PageID
+                        AND p.NamespaceID = r.NamespaceID
+                    WHERE r.CompressionTypeID <> 0
+                )
+                SELECT *
+                FROM RevisionChain
+                ORDER BY PageRevisionID
+                OPTION (MAXRECURSION 32767);
+                """, conn);
+
+            selectChain.Parameters.AddWithValue("@PageRevisionID", pr.PageRevisionId);
+            selectChain.Parameters.AddWithValue("@NamespaceID", this.namespaceId);
+            selectChain.Parameters.AddWithValue("@PageID", this.pageId);
+
+            using SqlDataReader reader = selectChain.ExecuteReader();
+
+            while (reader.Read())
+            {
+                PageRevisionText prtReader = PageRevisionText.FromReader(reader);
+                chain.Add(prtReader);
+                Console.WriteLine($"{this.pageId}, {pr.PageRevisionId} AddDiffToChain: {prtReader.PageRevisionID}, {prtReader.BasePageRevisionID}, {prtReader.CompressionTypeID}");
+            }
+            reader.Close();
+
+            if (chain.Count == 0)
+            {
+                // no previous revision found, so we can't create a diff
+                // just insert the full text for this revision
+                return this.InsertRevisionTextKey(pump, conn, pr);
+            }
+
+            if (chain[^1].PageRevisionID == pr.PageRevisionId)
+            {
+                // the chain ended with this diff, so we don't reinsert it
+                return null;
+            }
+
+            // we'll have to expand the diffs in the chain to get the last text
+            // then we can diff that against the new revision and insert that diff
+            string[] chainedText = new string[chain.Count];
+
+            for (int i = 0; i < chain.Count; i++)
+            {
+                PageRevisionText chainPrt = chain[i];
+                if (chainPrt.CompressionTypeID == 0)
+                {
+                    // full text
+                    chainedText[i] = Encoding.Unicode.GetString(chainPrt.Payload);
+                }
+                else if (chainPrt.CompressionTypeID == 1)
+                {
+                    // diff
+                    using var chainDictionary = new MemoryStream(Encoding.Unicode.GetBytes(chainedText[i - 1]));
+                    using var chainTarget = new MemoryStream(chainPrt.Payload);
+                    using var chainOutput = new MemoryStream();
+                    using var decoder = new VcDecoder(chainDictionary, chainTarget, chainOutput);
+
+                    VCDiffResult chainResult = decoder.Decode(out long bytesWritten);
+                    if (chainResult != VCDiffResult.SUCCESS)
+                    {
+                        throw new InvalidOperationException($"VCDiff decoding failed: {chainResult}");
+                    }
+
+                    chainedText[i] = Encoding.Unicode.GetString(chainOutput.ToArray());
+                }
+                else
+                {
+                    throw new InvalidOperationException($"Unknown CompressionTypeID {chainPrt.CompressionTypeID} for PageRevisionID {chainPrt.PageRevisionID}");
+                }
+
+                // hash the text to verify it matches the DiffHash
+                byte[] chainedTextBytes = Encoding.Unicode.GetBytes(chainedText[i]);
+                byte[] chainedHashBytes = SHA1.HashData(chainedTextBytes);
+                byte[] diffHash = chain[i].ContentHash;
+                if (!diffHash.SequenceEqual(chainedHashBytes))
+                {
+                    throw new InvalidOperationException($"Hash didn't match on payload after diff applied: {chain[i].NamespaceID}, {chain[i].PageID}, {chain[i].PageRevisionID}");
+                }
+            }
+
+            // now that we have the text all stacked up, we can build the new diff
+            using var dictionary = new MemoryStream(Encoding.Unicode.GetBytes(chainedText[^1]));
+
+            // hash the original text with SHA1 to get the content hash for the diff
+            byte[] textBytes = Encoding.Unicode.GetBytes(pr.Text);
+            byte[] hashBytes = SHA1.HashData(textBytes);
+
+            using var target = new MemoryStream(textBytes);
+            using var output = new MemoryStream();
+
+            // create the encoder with the dictionary, target, and output streams
+            using var encoder = new VcEncoder(dictionary, target, output);
+
+            VCDiffResult result = encoder.Encode();
+            if (result != VCDiffResult.SUCCESS)
+            {
+                throw new InvalidOperationException($"VCDiff encoding failed: {result}");
+            }
+
+            var diffBytes = output.ToArray();
+
+            PageRevisionText prt = new()
+            {
+                NamespaceID = pr.NamespaceId,
+                PageID = this.pageId,
+                PageRevisionID = pr.PageRevisionId,
+                CompressionTypeID = 1, // 1 for diff
+                BasePageRevisionID = chain[^1].PageRevisionID,
+                ContentHash = hashBytes,
+                Payload = diffBytes,
+                RunID = pump.RunID,
+                UncompressedSizeChars = pr.Text.Length,
+            };
+
+            prt.Insert(conn);
+
+            return prt;
+        }
+
+        /// <summary>
+        /// Insert text revisions into the PageRevisionsText table. This method will attempt to find a previous revision of the text and
+        /// insert a diff instead of the full text.  It works the list of revisions this Page object has, and for each revision that has.
+        /// </summary>
+        /// <param name="pump">DatabasePump object to use.</param>
+        /// <param name="conn">SqlConnection object to use.</param>
+        private void BulkInsertRevisionTextWithDiffs2(DatabasePump pump, SqlConnection conn)
+        {
+            // list of PageRevisions we'll actually work
+            List<PageRevision> revisions = new();
+            foreach (PageRevision pr in this.revisions.Values)
+            {
+                // only consider pages that have text
+                if (pr.Text != null)
+                    revisions.Add(pr);
+            }
+
+            long bulkActivity = pump.StartActivity("Insert Text", this.namespaceId, this.pageId, revisions.Count);
+
+            // if we would insert nothing, skip all this work
+            if (revisions.Count == 0)
+            {
+                pump.CompleteActivity(bulkActivity, 0, "No text to insert");
+                return;
+            }
+
+            // sort the list we have by RevisionID, so we can find the newest text to diff against
+            revisions.Sort((a, b) => a.PageRevisionId.CompareTo(b.PageRevisionId));
+
+            // examine each revision we want to insert and decide what to do ...
+            foreach (PageRevision pr in revisions)
+            {
+                this.AddToDiffChain(pump, conn, pr);
+            }
+        }
+
+        /// <summary>
+        /// Insert text revisions into the PageRevisionsText table. This method will attempt to find a previous revision of the text and
+        /// insert a diff instead of the full text.  It works the list of revisions this Page object has, and for each revision that has.
+        /// </summary>
+        /// <param name="pump">DatabasePump object to use.</param>
+        /// <param name="conn">SqlConnection object to use.</param>
+        private void BulkInsertRevisionTextWithDiffs(DatabasePump pump, SqlConnection conn)
+        {
+            // list of PageRevisions we'll actually work
+            List<PageRevision> revisions = new();
+            foreach (PageRevision pr in this.revisions.Values)
+            {
+                // only consider pages that have text
+                if (pr.Text != null)
+                    revisions.Add(pr);
+            }
+
+            long bulkActivity = pump.StartActivity("Insert Text", this.namespaceId, this.pageId, revisions.Count);
+
+            // if we would insert nothing, skip all this work
+            if (revisions.Count == 0)
+            {
+                pump.CompleteActivity(bulkActivity, 0, "No text to insert");
+                return;
+            }
+
+            // sort the list we have by RevisionID, so we can find the newest text to diff against
+            revisions.Sort((a, b) => a.PageRevisionId.CompareTo(b.PageRevisionId));
+
+            // find the newest PageRevisionText for this page, if any, in the database
+            PageRevisionText? newestRevision = FindNewestPageRevisionText(conn);
+
+            // examine each revision we want to insert and decide what to do ...
+            foreach (PageRevision pr in revisions)
+            {
+                //TOOD: see if any previous version of this text exists in the database, and if so, insert a diff instead of the full text
+                if (newestRevision == null)
+                {
+                    // no previous revision, so insert the text for this revision
+                    // and this revision is now the newest known
+                    newestRevision = this.InsertRevisionTextKey(pump, conn, pr);
+                }
+                else
+                {
+                    // if our newest revision is the same as this revision, skip it
+                    if (newestRevision.PageRevisionID == pr.PageRevisionId)
+                    {
+                        //TODO: check the hash of the text to see if it's the same, and if not, log a warning
+                        continue;
+                    }
+                    else if (newestRevision.PageRevisionID > pr.PageRevisionId)
+                    {
+                        // this revision is older than the newest revision;
+                        // maybe someday we rewrite the database and reset the chain, OR find a previous revision to diff against,
+                        // but for now just insert it as plain text, and it will be a new branch of the revision tree
+                        newestRevision = this.InsertRevisionTextKey(pump, conn, pr);
+                    }
+                    else
+                    {
+                        // this revision is newer than the newest revision so we will
+                        // diff this revision against the newest revision and insert the diff instead of the full text
+
+                        this.AddToDiffChain(pump, conn, pr);
+                        /*
+                        if (newestRevision.CompressionTypeID != 0)
+                        {
+                            // if the newest revision is a diff, we need to get the full text of that revision before we can diff against it
+                            throw new InvalidOperationException($"Newest revision {newestRevision.PageRevisionID} is a diff, but we need the full text to diff against it.");
+                        }
+                        else
+                        {
+                            // newest revision is full text, so we can diff against it directly
+                            newestRevision = this.CreateDiffAndInsert(pump, conn, Encoding.Unicode.GetString(newestRevision.Payload), newestRevision.PageRevisionID, pr);
+                        }
+                        */
+                    }
+                }
+            }
+
+            pump.CompleteActivity(bulkActivity, revisions.Count, "inserted text");
+            bulkActivity = -1;
+        }
+
         /// <summary>
         /// Insert the text of the revisions we're keeping.
         /// </summary>
@@ -343,7 +793,7 @@
         private void BulkInsertRevisionText(DatabasePump pump, SqlConnection conn)
         {
             // build our data reader first
-            PageRevisionTextDataReader prtdr = new (this.namespaceId, this.pageId, this.revisions.Values);
+            PageRevisionTextDataReader prtdr = new (this.namespaceId, this.pageId, pump.RunID, this.revisions.Values);
 
             long bulkActivity = pump.StartActivity("Bulk Insert Text", this.namespaceId, this.pageId, prtdr.Count);
 
@@ -363,7 +813,12 @@
                 "   NamespaceID INT NOT NULL, " +
                 "	PageID BIGINT NOT NULL," +
                 "	PageRevisionID BIGINT NOT NULL," +
-                "   ArticleText TEXT NOT NULL);", conn);
+                "   Payload VARBINARY(MAX) NOT NULL," +
+                "   CompressionTypeID INT NOT NULL, " +
+                "   UncompressedSizeChars INT NOT NULL, " +
+                "   BasePageRevisionID BIGINT NULL, " +
+                "   ContentHash BINARY(20) NOT NULL, " +
+                "   RunID BIGINT NOT NULL);", conn);
             tableCreate.ExecuteNonQuery();
 
             try
@@ -373,9 +828,14 @@
 
                 sbc.DestinationTableName = tempTableName;
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("PageID", "PageID"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("RunID", "RunID"));
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("NamespaceID", "NamespaceID"));
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("PageRevisionID", "PageRevisionID"));
-                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("ArticleText", "ArticleText"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("CompressionTypeID", "CompressionTypeID"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("UncompressedSizeChars", "UncompressedSizeChars"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("BasePageRevisionID", "BasePageRevisionID"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("ContentHash", "ContentHash"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("Payload", "Payload"));
                 Trace.Assert(conn.State == ConnectionState.Open);
                 sbc.WriteToServer(prtdr);
                 Trace.Assert(conn.State == ConnectionState.Open);
@@ -397,7 +857,7 @@
                             "  AND [PageRevisionText].PageID = SRC.PageID " +
                             "  AND [PageRevisionText].PageRevisionID = SRC.PageRevisionID " +
                             "WHEN NOT MATCHED THEN " +
-                            "INSERT (NamespaceID, PageID, PageRevisionID, ArticleText) VALUES (SRC.NamespaceID, SRC.PageID, SRC.PageRevisionID, SRC.ArticleText);", conn);
+                            "INSERT (NamespaceID, RunID, PageID, PageRevisionID, ArticleText) VALUES (SRC.NamespaceID, SRC.RunID, SRC.PageID, SRC.PageRevisionID, SRC.ArticleText);", conn);
                         int inserted = tableMerge.ExecuteNonQuery();
 
                         this.pageTextAdded += inserted;
@@ -476,7 +936,7 @@
         /// <param name="pump">pump object to work.</param>
         /// <param name="progress">progress interface.</param>
         /// <param name="conn">database connection for queries.</param>
-        /// <returns>A SortedList of PageRevision objects, ordered by the PageRevisionID.</returns>
+        /// <returns>A SortedList of PageRevision objects, ordered by the PageRevisionId.</returns>
         private SortedList<long, PageRevision> FindNeededRevisions(DatabasePump pump, IInsertableProgress progress, SqlConnection conn)
         {
             long checkActivityID = pump.StartActivity("Check existing PageRevisions", this.namespaceId, this.pageId, this.revisions.Count);
@@ -544,7 +1004,7 @@
                     bulkActivityID = pump.StartActivity("Bulk Insert PageRevisions", this.namespaceId, this.pageId, neededRevisions.Count);
 
                     // bulk insert into the temporary table
-                    PageRevisionDataReader prdr = new (this.namespaceId, this.pageId, neededRevisions.Values);
+                    PageRevisionDataReader prdr = new (this.namespaceId, this.pageId, pump.RunID, neededRevisions.Values);
                     var sbc = new SqlBulkCopy(conn)
                     {
                         BulkCopyTimeout = 3600,
@@ -552,6 +1012,7 @@
                     };
 
                     sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("PageID", "PageID"));
+                    sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("RunID", "RunID"));
                     sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("NamespaceID", "NamespaceID"));
                     sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("PageRevisionID", "PageRevisionID"));
                     sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("ParentPageRevisionID", "ParentPageRevisionID"));
@@ -601,6 +1062,7 @@
                 $"CREATE TABLE [{tempTableName}] (" +
                 "   NamespaceID INT NOT NULL, " +
                 "   PageID BIGINT NOT NULL, " +
+                "   RunID BIGINT NOT NULL, " +
                 "   PageRevisionID BIGINT NOT NULL, " +
                 "   ParentPageRevisionID BIGINT NOT NULL, " +
                 "   RevisionWhen DATETIME NOT NULL, " +
@@ -619,13 +1081,14 @@
             try
             {
                 // bulk insert into the temporary table
-                PageRevisionDataReader prdr = new (this.namespaceId, this.pageId, this.revisions.Values);
+                PageRevisionDataReader prdr = new (this.namespaceId, this.pageId, pump.RunID, this.revisions.Values);
                 var sbc = new SqlBulkCopy(conn);
 
                 bulkActivityID = pump.StartActivity("Bulk Insert PageRevisions", this.namespaceId, this.pageId, prdr.Count);
 
                 sbc.DestinationTableName = tempTableName;
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("PageID", "PageID"));
+                sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("RunID", "RunID"));
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("NamespaceID", "NamespaceID"));
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("PageRevisionID", "PageRevisionID"));
                 sbc.ColumnMappings.Add(new SqlBulkCopyColumnMapping("ParentPageRevisionID", "ParentPageRevisionID"));
@@ -660,10 +1123,10 @@
                             "	 AND [PageRevision].PageID = SRC.PageID " +
                             "    AND [PageRevision].NamespaceID = SRC.NamespaceID " +
                             "WHEN NOT MATCHED THEN " +
-                            " INSERT (NamespaceID, PageID, PageRevisionID, ParentPageRevisionID, " +
+                            " INSERT (NamespaceID, PageID, RunID, PageRevisionID, ParentPageRevisionID, " +
                             "        RevisionWhen, ContributorID, IPAddress, Comment, " +
                             "        TextAvailable, IsMinor, ArticleTextLength, TextDeleted, UserDeleted) " +
-                            " VALUES (SRC.NamespaceID, SRC.PageID, SRC.PageRevisionID, SRC.ParentPageRevisionID, " +
+                            " VALUES (SRC.NamespaceID, SRC.PageID, SRC.RunID, SRC.PageRevisionID, SRC.ParentPageRevisionID, " +
                             "        SRC.RevisionWhen, SRC.ContributorID, SRC.IPAddress, SRC.Comment, " +
                             "	     SRC.TextAvailable, SRC.IsMinor, SRC.ArticleTextLength, SRC.TextDeleted, SRC.UserDeleted);",
                             conn);
@@ -786,9 +1249,10 @@
                     try
                     {
                         // not found, must insert
-                        using var insertCmd = new SqlCommand("INSERT INTO [Page] (NamespaceID, PageID, PageName, RedirectTitle) VALUES (@NamespaceID, @PageID, @PageName, @RedirectTitle);", conn);
+                        using var insertCmd = new SqlCommand("INSERT INTO [Page] (NamespaceID, PageID, RunID, PageName, RedirectTitle) VALUES (@NamespaceID, @PageID, @RunID, @PageName, @RedirectTitle);", conn);
                         insertCmd.Parameters.AddWithValue("@NamespaceID", this.namespaceId);
                         insertCmd.Parameters.AddWithValue("@PageID", this.pageId);
+                        insertCmd.Parameters.AddWithValue("@RunID", this.runId);
                         insertCmd.Parameters.AddWithValue("@PageName", this.pageName);
                         insertCmd.Parameters.AddWithValue("@RedirectTitle", this.redirectTitle ?? (object)DBNull.Value);
 
@@ -815,11 +1279,18 @@
                 else if (updateNeeded)
                 {
                     // it's there, but not current. Do an update
-                    using var updateCmd = new SqlCommand("UPDATE [Page] SET RedirectTitle = @RedirectTitle, PageName = @PageName WHERE PageID = @PageID AND NamespaceID = @NamespaceID;", conn);
+                    using var updateCmd = new SqlCommand(
+                        "UPDATE [Page] " +
+                        "       SET RedirectTitle = @RedirectTitle," +
+                        "           PageName = @PageName, " +
+                        "           RunID = @RunID " +
+                        " WHERE PageID = @PageID " +
+                        "       AND NamespaceID = @NamespaceID;", conn);
                     updateCmd.Parameters.AddWithValue("@NamespaceID", this.namespaceId);
                     updateCmd.Parameters.AddWithValue("@PageID", this.pageId);
                     updateCmd.Parameters.AddWithValue("@RedirectTitle", this.redirectTitle ?? (object)DBNull.Value);
                     updateCmd.Parameters.AddWithValue("@PageName", this.pageName);
+                    updateCmd.Parameters.AddWithValue("@RunID", this.runId);
 
                     updateCmd.ExecuteNonQuery();
                     exResult = null;

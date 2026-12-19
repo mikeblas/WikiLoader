@@ -14,16 +14,18 @@
         /// </summary>
         private readonly int namespaceID;
         private readonly long pageID;
+        private readonly long runID;
 
         private readonly Dictionary<string, int> columnMap = new ();
         private readonly Dictionary<int, string> indexMap = new ();
 
         private int currentRevision = -1;
 
-        public PageRevisionDataReader(int namespaceID, long pageID, IList<PageRevision> pages)
+        public PageRevisionDataReader(int namespaceID, long pageID, long runID, IList<PageRevision> pages)
         {
             this.namespaceID = namespaceID;
             this.pageID = pageID;
+            this.runID = runID;
             this.revisions.AddRange(pages);
             /*
             foreach (PageRevision pr in pages)
@@ -34,6 +36,7 @@
 
             this.AddColumn("NamespaceID");
             this.AddColumn("PageID");
+            this.AddColumn("RunID");
             this.AddColumn("PageRevisionID");
             this.AddColumn("ParentPageRevisionID");
             this.AddColumn("RevisionWhen");
@@ -230,6 +233,9 @@
                 case "pageid":
                     return this.pageID;
 
+                case "runid":
+                    return this.runID;
+
                 case "isminor":
                     return record.IsMinor;
 
@@ -251,7 +257,7 @@
                     }
 
                 case "pagerevisionid":
-                    return record.RevisionId;
+                    return record.PageRevisionId;
 
                 case "parentpagerevisionid":
                     return record.ParentRevisionId;
