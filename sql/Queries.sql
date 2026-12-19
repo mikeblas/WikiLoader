@@ -111,6 +111,20 @@ SELECT * FROM PageRevision
 SELECT * FROM PageRevision WHERE ContributorID NOT IN (SELECT UserID FROM [User]) AND ContributorID != 0;
 
 
+-- how many text revisions do we have total, per namespace?
+-- also, min and max of available revision count.
+SELECT NamespaceID, MIN(TextRevisions) AS MinTextRevisions, MAX(TextRevisions) AS MaxTextRevisions, SUM(TextRevisions) AS TotalTextRevisions
+FROM
+(
+	SELECT NamespaceID, PageID, COUNT(PageRevisionID) AS TextRevisions
+	  FROM PageRevisionText
+	GROUP BY NamespaceID, PageID
+) AS X
+GROUP BY NamespaceID
+ORDER BY 4 DESC, 3 DESC, 2 DESC
+
+
+
 -- number of pages per namespace
 SELECT Namespace.NamespaceID, NamespaceName, COUNT(Namespace.NamespaceID)
   FROM [Page]
