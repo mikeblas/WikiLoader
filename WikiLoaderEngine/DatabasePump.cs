@@ -545,7 +545,7 @@ namespace WikiLoaderEngine
                     throw new Exception("Couldn't connect");
                 wii.Insert();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 throw;
             }

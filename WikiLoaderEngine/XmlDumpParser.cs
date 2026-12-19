@@ -340,7 +340,7 @@ namespace WikiLoaderEngine
                         {
                             this.articleText.Current = this.reader.Value;
                         }
-                        catch (OutOfMemoryException oom)
+                        catch (OutOfMemoryException)
                         {
                             if (this.articleText.Current != null)
                                 Console.WriteLine($"articleText == {this.articleText.Current.Length}");

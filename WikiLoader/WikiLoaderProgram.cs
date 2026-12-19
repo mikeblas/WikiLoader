@@ -213,16 +213,22 @@ namespace WikiLoader
             }
         }
 
+        bool forceLoading = false;
+
         private void Parse(string fileName)
         {
             FileStream s = File.OpenRead(fileName);
 
             long skipPosition = 0;
 
-            Console.WriteLine("WARNING! Not checking previous runs, not skipping!");
-            if (false)
+            //TODO: add a command-line option for forceLoading
+            if (!forceLoading)
             {
                 skipPosition = pump.DetermineSkipPosition(fileName);
+            }
+            else
+            {
+                Console.WriteLine("WARNING! Force loading mode: not checking previous runs, not skipping");
             }
 
             XmlDumpParser xdp = new (s, this.pump, skipPosition, this);
