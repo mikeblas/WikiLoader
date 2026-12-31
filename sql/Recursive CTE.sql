@@ -1,10 +1,14 @@
+use wikipedia;
 
 
 SET STATISTICS IO, TIME ON;
 
+
+0	12	3	1387138923
+
 DECLARE @NamespaceID INT = 0;
-DECLARE @PageID BIGINT = 39;
-DECLARE @PageRevisionID BIGINT = 1388070751;
+DECLARE @PageID BIGINT = 12;
+DECLARE @PageRevisionID BIGINT = 1387138923;
 
 
 WITH RevisionChain AS
@@ -58,7 +62,11 @@ OPTION (MAXRECURSION 32767);
 select * from 
 PageRevisionText
 WHERE NamespaceID = 0
-AND PageID = 39
+AND PageID = 12
+ORDER BY PageRevisionID
+
+
+
 AND PageRevisionID = 1334711172
 
 select * from 

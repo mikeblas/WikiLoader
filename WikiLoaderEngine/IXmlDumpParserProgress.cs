@@ -27,6 +27,8 @@
         /// <param name="running">Number of threads running against the database.</param>
         /// <param name="queued">Number of work items queued to run.</param>
         /// <param name="pendingRevisions">Total number of pending page revisions among all queued work.</param>
-        public void BackPressurePulse(long running, long queued, long pendingRevisions, long queuedRevisions, IDictionary<IWorkItemDescription, bool> runningSet);
+        /// <param name="queuedRevisions">Total number of queued page revisions among all queued work.</param>
+        /// <param name="queuedTextRevisions">Total number of queued text revisions among all queued work.</param>
+        public void BackPressurePulse(long running, long queued, long pendingRevisions, long queuedRevisions, long queuedTextRevisions, IDictionary<IWorkItemDescription, bool> runningSet);
     }
 }

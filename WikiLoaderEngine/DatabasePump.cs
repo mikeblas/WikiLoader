@@ -39,6 +39,7 @@ namespace WikiLoaderEngine
         /// implementation of IInsertableProgress.
         /// </summary>
         private long pendingRevisions = 0;
+        private long pendingTextRevisions = 0;
         private int insertedPages = 0;
         private int insertedUsers = 0;
         private int insertedRevisions = 0;
@@ -447,7 +448,7 @@ namespace WikiLoaderEngine
         /// <summary>
         /// Mark an activity as complete in the Activity table.
         /// </summary>
-        /// <param name="activityID">ID of the previously created activity to complete.</param>
+        /// <param name="activityID">PageRevisionID of the previously created activity to complete.</param>
         /// <param name="completedCount">Number of work items completed; null if not countable.</param>
         /// <param name="result">Error encountered; null if none.</param>
         public void CompleteActivity(long activityID, long? completedCount, string? result)
@@ -495,12 +496,12 @@ namespace WikiLoaderEngine
             // back pressure
             int pauses = 0;
             while (Interlocked.Read(ref runningWorkItemCount) > 180 || 
-                (Interlocked.Read(ref runningWorkItemCount) >= 24 && (Interlocked.Read(ref queuedWorkItemCount) >= 10000 || Interlocked.Read(ref pendingRevisions) >= 2_000_000)))
+                (Interlocked.Read(ref runningWorkItemCount) >= 24 && (Interlocked.Read(ref queuedWorkItemCount) >= 10000 || Interlocked.Read(ref pendingRevisions) >= 2_000_000 || Interlocked.Read(ref pendingTextRevisions) >= 2_000_000)))
             {
                 // report every 50 pauses == 5 seconds
                 if (pauses++ % 50 == 0)
                 {
-                    parserProgress.BackPressurePulse(Interlocked.Read(ref runningWorkItemCount), Interlocked.Read(ref queuedWorkItemCount), Interlocked.Read(ref this.pendingRevisions), Interlocked.Read(ref this.queuedRevisions), this.runningSet);
+                    parserProgress.BackPressurePulse(Interlocked.Read(ref runningWorkItemCount), Interlocked.Read(ref queuedWorkItemCount), Interlocked.Read(ref this.pendingRevisions), Interlocked.Read(ref this.pendingTextRevisions), Interlocked.Read(ref this.queuedRevisions), this.runningSet);
                 }
 
                 Thread.Sleep(100);  // 100 milliseconds
@@ -588,6 +589,15 @@ namespace WikiLoaderEngine
             Interlocked.Add(ref this.pendingRevisions, -count);
         }
 
+        public void AddPendingTextRevisions(int count)
+        {
+            Interlocked.Add(ref this.pendingTextRevisions, count);
+        }
+
+        public void CompletePendingTextRevisions(int count)
+        {
+            Interlocked.Add(ref this.pendingTextRevisions, -count);
+        }
 
         public void InsertedPages(int count)
         {

@@ -10,14 +10,14 @@ namespace WikiLoaderEngine
 
     public class XmlDumpParser
     {
-        // dictionary from string of user name to user ID
+        // dictionary from string of user name to user PageRevisionID
         private readonly Dictionary<string, int> contributorMap = new ();
 
         // dictionary from page names to Page objects
         // note that page objects internally contain a list of revisions
         private readonly Dictionary<string, Page> pageMap = new ();
 
-        // dictionary from namespace ID to namespace string
+        // dictionary from namespace PageRevisionID to namespace string
         private readonly NamespaceInfos namespaceMap = new ();
 
         // progress interface to explain what we're doing
@@ -313,7 +313,7 @@ namespace WikiLoaderEngine
 
                 case "contributor":
                     // "contributor" may be an empty element;
-                    // if so, we're not inside it (and won't have contributor name or ID)
+                    // if so, we're not inside it (and won't have contributor name or PageRevisionID)
                     if (!this.reader.IsEmptyElement)
                     {
                         this.inContributor = true;
@@ -357,7 +357,7 @@ namespace WikiLoaderEngine
 
                 case "comment":
                     // "comment" may be an empty element;
-                    // if so, we're not inside it (and won't have contributor name or ID)
+                    // if so, we're not inside it (and won't have contributor name or PageRevisionID)
                     if (!reader.IsEmptyElement)
                     {
                         reader.Read();

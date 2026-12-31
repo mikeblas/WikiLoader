@@ -2,7 +2,7 @@
 {
     internal class ExistingPageRevisionInfo
     {
-        internal long ID { get; set; }
+        internal long PageRevisionID { get; set; }
 
         internal bool TextAvailable { get; set; }
     }

@@ -49,7 +49,7 @@
 
 
         /// <summary>
-        /// Find a NamespaceInfo object given the ID key.
+        /// Find a NamespaceInfo object given the PageRevisionID key.
         /// Returns null if we don't have it.
         /// </summary>
         /// <param name="key">NamespaceID to find.</param>
@@ -109,7 +109,7 @@
                     // if the exception is a duplicate key, just tally that
                     if (sex.Number == 2601 || sex.Number == 2627)
                     {
-                        // already know that namespace ID
+                        // already know that namespace PageRevisionID
                         already += 1;
                     }
                     else

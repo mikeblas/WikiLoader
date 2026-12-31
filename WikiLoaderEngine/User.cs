@@ -7,18 +7,18 @@ namespace WikiLoaderEngine
     using System.Threading.Tasks;
 
     /// <summary>
-    /// Represents a user; contains their name (as a string) and an ID integer.
+    /// Represents a user; contains their name (as a string) and an PageRevisionID integer.
     /// </summary>
-    internal class User
+    internal class User : IEquatable<User>
     {
         private readonly string? userName = null;
         private readonly string? ipAddress = null;
         private readonly long userId = 0;
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="User"/> class for a given ID and name.
+        /// Initializes a new instance of the <see cref="User"/> class for a given PageRevisionID and name.
         /// </summary>
-        /// <param name="userId">user ID integer.</param>
+        /// <param name="userId">user PageRevisionID integer.</param>
         /// <param name="userName">user name as a string.</param>
         public User(long userId, string userName)
         {
@@ -45,7 +45,7 @@ namespace WikiLoaderEngine
         }
 
         /// <summary>
-        /// Gets the ID of this user; 0 if the user is anonymous.
+        /// Gets the PageRevisionID of this user; 0 if the user is anonymous.
         /// </summary>
         public long ID
         {
@@ -66,6 +66,28 @@ namespace WikiLoaderEngine
         public string? IPAddress
         {
             get { return this.ipAddress; }
+        }
+
+        public bool Equals(User? other)
+        {
+            if (other == null)
+                return false;
+            return this.userId == other.userId && this.userName == other.userName && this.ipAddress == other.ipAddress;
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(this.userId, this.userName, this.ipAddress);
+        }
+
+        public override bool Equals(object? obj)
+        {
+            if (obj is User otherUser)
+            {
+                return this.Equals(otherUser);
+            }
+
+            return false;
         }
     }
 }

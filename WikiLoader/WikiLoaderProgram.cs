@@ -71,11 +71,16 @@ namespace WikiLoader
                 {
                     if (this.noUpdatePagesCount > 0)
                         Console.WriteLine($"{this.noUpdatePagesCount} pages with no updates");
+                    /*
                     Console.Write(
                         $"[[{pageName}]]\n" +
                         $"   {revisionsAdded} revisions added, {revisionsExist} revisions exist\n" +
                         $"   {usersAdded} users added, {usersExist} users exist\n" +
                         $"   {timeMilliseconds} milliseconds\n");
+                    */
+                    Console.Write($"[[{pageName}]]\n" +
+                        $"   {timeMilliseconds} ms, {revisionsAdded} revisions added {revisionsExist} exist; {usersAdded} users added {usersExist} exist, {textAdded} text added\n");
+
                     this.noUpdatePagesCount = 0;
 
                     this.totalRevisionsAdded += revisionsAdded;
@@ -88,9 +93,9 @@ namespace WikiLoader
             }
         }
 
-        public void BackPressurePulse(long running, long queued, long pendingRevisions, long queuedRevisions, IDictionary<IWorkItemDescription, bool> runningSet)
+        public void BackPressurePulse(long running, long queued, long pendingRevisions, long queuedRevisions, long queuedTextRevisions, IDictionary<IWorkItemDescription, bool> runningSet)
         {
-            StringBuilder builder = new ($"Back pressure: {running} running, {queued} queued items, {queuedRevisions} queued revisions, {pendingRevisions} pending revisions");
+            StringBuilder builder = new ($"Back pressure: {running} running, {queued} queued items, {queuedRevisions} queued revisions, {pendingRevisions} pending revisions, {queuedTextRevisions} queued text revisions");
             if (previousPendingRevisionCount != -1)
             {
                 long delta = pendingRevisions - this.previousPendingRevisionCount;
@@ -120,8 +125,7 @@ namespace WikiLoader
 
         internal static void SetupThreadPool()
         {
-            int workerThreads, completionPortThreads;
-            ThreadPool.GetMaxThreads(out workerThreads, out completionPortThreads);
+            ThreadPool.GetMaxThreads(out int workerThreads, out int completionPortThreads);
             Console.WriteLine($"Thread pool has {workerThreads} worker threads and {completionPortThreads} completion port threads");
             // ThreadPool.SetMaxThreads(32, 1);
             // Console.WriteLine("No change was made");
@@ -137,9 +141,16 @@ namespace WikiLoader
             // string fileName = @"f:\wiki\20240701\current\unzipped\enwiki-20240701-pages-meta-current2.xml-p41243p151573";
 
 
+            // string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current2.xml-p41243p151573";
+            // string fileName = @"\\cedar\g$\wiki\20261001\pages\unpacked\enwiki-20261001-pages-meta-current9.xml-p2936261p4045402";
+            // string fileName = @"\\cedar\g$\wiki\20261001\pages\unpacked\enwiki-20261001-pages-meta-current10.xml-p4045403p5399366";
+            // string fileName = @"\\cedar\g$\wiki\20261001\pages\unpacked\enwiki-20261001-pages-meta-current27.xml-p83475910p84442245";
+            string fileName = @"\\cedar\g$\wiki\20261201\pages\unpacked\enwiki-2026-12-01-p58025251p62720889.xml";
+
+            // here are the first files of each of the 2026 dumps we have; this sequence is good for testing the diffs
             // string fileName = @"\\cedar\g$\wiki\20260201\pages\unpacked\enwiki-20260201-pages-meta-current1.xml-p1p41242";
             // string fileName = @"\\cedar\g$\wiki\20261001\pages\unpacked\enwiki-20261001-pages-meta-current1.xml-p1p41242";
-            string fileName = @"\\cedar\g$\wiki\20261201\pages\unpacked\enwiki-2026-12-01-p10p1102213.xml";
+            // string fileName = @"\\cedar\g$\wiki\20261201\pages\unpacked\enwiki-2026-12-01-p10p1102213.xml";
 
             bool checkFilesMode = false;
 
@@ -168,9 +179,8 @@ namespace WikiLoader
         }
 
 
-        static void CheckFiles(string fileName)
+        private static void CheckFiles(string fileName)
         {
-
             Console.WriteLine("Check files mode!");
             Console.WriteLine(fileName);
 
@@ -213,7 +223,7 @@ namespace WikiLoader
             }
         }
 
-        bool forceLoading = false;
+        bool forceLoading = true;
 
         private void Parse(string fileName)
         {

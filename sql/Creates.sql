@@ -106,6 +106,12 @@ ON UPDATE CASCADE
 ON DELETE CASCADE
 GO
 
+-- FK to itself for the recursive relationship.
+ALTER TABLE [PageRevisionText]
+WITH CHECK ADD  CONSTRAINT [FK_BasePageRevision] FOREIGN KEY([NamespaceID], [PageID], [BasePageRevisionID])
+REFERENCES [dbo].[PageRevisionText] ([NamespaceID], [PageID], [PageRevisionID])
+GO
+
 CREATE INDEX PageRevision_When ON PageRevision(RevisionWhen) ON [SPAN];
 CREATE INDEX PageRevision_PageID_When ON PageRevision(PageID, RevisionWhen) ON [SECONDARY];
 CREATE INDEX PageRevision_Contributor_When ON PageRevision(ContributorID, RevisionWhen) ON [SECONDARY];
@@ -128,15 +134,8 @@ INSERT INTO CompressionType (CompressionTypeID, CompressionType) VALUES
 	(0, 'Plaintext UTF16'),
 	(1, 'VCDIFF difference');
 
--- index by rowID
+-- index by RunID
 CREATE INDEX [PageRevisionText_RunID] ON [PageRevisionText](RunID);
-
--- FK to itself for the recursive relationship.
-ALTER TABLE [PageRevisionText]
-ADD CONSTRAINT [FK_BasePageRevision] FOREIGN KEY (BasePageRevisionID)
-REFERENCES [PageRevisionText] (PageRevisionID)
-	ON DELETE NO ACTION
-	ON UPDATE NO ACTION;
 
 
 -- PageRevisionText holds actual texts of some articles. A row is expected
@@ -158,7 +157,7 @@ CREATE TABLE [dbo].[PageRevisionText](
     [Payload] VARBINARY(MAX)  NOT NULL
  CONSTRAINT [PageRevisionText_PK] PRIMARY KEY CLUSTERED 
 (
-	[PageRevisionID] ASC
+	[NamespaceID] ASC, [PageID] ASC, [PageRevisionID] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [SECONDARY]
 ) ON [SECONDARY] TEXTIMAGE_ON [SSDTEXTGROUP]
 GO
